@@ -579,7 +579,7 @@ function RefAdmin({clients:cs,cfg:g,setCfg:sg,seen:sn,onAssign:oa,onDelete:odel}
  let free=cs.filter(c=>!c.referralCreditedAt&&!c.referredBy);
  return rh("div",{className:"space-y-6"},
   rh("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:12}},
-   rh("div",null,rh("div",{style:{marginBottom:6}},refPill(on,on?"Program open":"Program closed")),rh("h1",{className:"text-2xl sm:text-3xl font-extrabold tracking-tight text-white"},"Referrals"),rh("p",{className:"text-xs sm:text-sm text-zinc-400"},on?"Every referred purchase credits +10% of the "+se(REF_BASE)+" base to the referrer.":"Cycle started. No more bonuses are credited and the program is hidden from client dashboards.")),
+   rh("div",null,rh("div",{style:{marginBottom:6}},refPill(on,on?"Program open":"Program closed")),rh("h1",{className:"text-2xl sm:text-3xl font-extrabold tracking-tight text-white"},"Referrals"),rh("p",{className:"text-xs sm:text-sm text-zinc-400"},on?"Every referred purchase credits +10% of the "+se(REF_BASE)+" base to the referrer.":"Cycle started. Purchases made before the program closed are still credited. The program is hidden from client dashboards.")),
    rh("button",{type:"button",onClick:toggle,style:on?{...refBtn,background:arm==="close"?"#dc2626":"rgba(248,113,113,.9)",color:arm==="close"?"#fff":"#000"}:refBtn},on?(arm==="close"?"Click again to confirm":"Close program (cycle started)"):"Reopen program")),
   !on&&g&&g.closedAt&&rh(V,{className:"p-4"},rh("div",{className:"text-sm text-zinc-200"},"Cycle started on "+Ct(g.closedAt)+" "+gmtLabel()+". Clients no longer see the referral program on their dashboard.")),
   rh("div",{className:"grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"},refStat("Bonuses credited",String(evs.length)),refStat("Total bonus given","+"+se(total),null,!0),refStat("Active referrers",String(referrers)),refStat("Waiting / unmatched",String(waiting.length),waiting.length?"Referred, not credited":"All matched")),
@@ -590,7 +590,7 @@ function RefAdmin({clients:cs,cfg:g,setCfg:sg,seen:sn,onAssign:oa,onDelete:odel}
    rh("div",{style:{display:"flex",flexWrap:"wrap",gap:10}},
     rh("select",{value:pick,onChange:e=>setPick(e.target.value),style:sel},rh("option",{value:""},"Referred client\u2026"),free.map(c=>rh("option",{key:c.id,value:c.id},refName(c)+" ("+c.accountId+")"))),
     rh("select",{value:rf,onChange:e=>setRef(e.target.value),style:sel},rh("option",{value:""},"Referred by\u2026"),cs.filter(c=>c.id!==pick).map(c=>rh("option",{key:c.id,value:c.accountId||c.id},refName(c)+" ("+c.accountId+")"))),
-    rh("button",{type:"button",disabled:!pick||!rf,style:{...refBtn,opacity:!pick||!rf?.4:1},onClick:()=>{oa(pick,rf);setPick("");setRef("");setMsg(on?"Assigned. Bonus is being credited.":"Assigned, but the program is closed so no bonus is credited.");setTimeout(()=>setMsg(""),3500)}},"Assign")),
+    rh("button",{type:"button",disabled:!pick||!rf,style:{...refBtn,opacity:!pick||!rf?.4:1},onClick:()=>{oa(pick,rf);setPick("");setRef("");setMsg(on?"Assigned. Bonus is being credited.":"Assigned. The bonus is credited only if the client bought before the program closed.");setTimeout(()=>setMsg(""),3500)}},"Assign")),
    msg&&rh("div",{className:"text-xs mt-3",style:{color:P}},msg)),
   rh(V,{className:"p-6"},rh("h2",{className:"text-base font-bold text-white mb-3"},"Client referral links"),
    rh("div",{className:"overflow-x-auto"},rh("div",{style:{minWidth:560,display:"grid",gap:0}},
@@ -634,8 +634,9 @@ let[refReady,setRefReady]=(0,T.useState)(!1);
 (0,T.useEffect)(()=>{let x=setTimeout(()=>setRefReady(!0),3e3);return()=>clearTimeout(x)},[]);
 (0,T.useEffect)(()=>{t?.role==="admin"&&r==="referrals"&&refUnseen.length&&setAdminSeenRef(S=>[...S,...refUnseen])},[t,r,refUnseen.join()]);
 (0,T.useEffect)(()=>{
-if(t?.role!=="admin"||!refReady||!rf||rf.enabled===!1)return;
-let evs=Array.isArray(rf.events)?rf.events:[],done=new Set(evs.map(e=>e.referredId)),todo=i.filter(c=>c.referredBy&&!c.referralCreditedAt&&!done.has(c.id));
+if(t?.role!=="admin"||!refReady||!rf)return;
+let closedMs=rf.enabled===!1&&rf.closedAt?Date.parse(rf.closedAt):0,okc=c=>{if(rf.enabled!==!1)return!0;if(!closedMs||Number.isNaN(closedMs))return!1;let ts=Date.parse(c.createdAt||"");if(Number.isNaN(ts)){let mm=/^client-(\d+)$/.exec(c.id||"");ts=mm?Number(mm[1]):NaN}return Number.isFinite(ts)&&ts<closedMs};
+let evs=Array.isArray(rf.events)?rf.events:[],done=new Set(evs.map(e=>e.referredId)),todo=i.filter(c=>c.referredBy&&!c.referralCreditedAt&&!done.has(c.id)&&okc(c));
 if(!todo.length)return;
 let now=new Date().toISOString(),add={},cnt={},fresh=[],mark=new Set();
 todo.forEach(c=>{let ref=i.find(x=>x.id!==c.id&&(x.accountId===c.referredBy||x.id===c.referredBy));if(!ref)return;mark.add(c.id);add[ref.id]=(add[ref.id]||0)+REF_AMT;cnt[ref.id]=(cnt[ref.id]||0)+1;fresh.push({id:"ref-"+c.id,at:now,referrerId:ref.id,referrerName:refName(ref),referrerAccountId:ref.accountId,referredId:c.id,referredName:refName(c),amount:REF_AMT,count:(Number(ref.referralCount)||0)+cnt[ref.id]})});
